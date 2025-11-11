@@ -1,0 +1,17 @@
+{
+  "quality_preset": "balanced",
+  "vocal_model": "mdx_extra",
+  "instrument_model": "htdemucs",
+  "use_6stems": false,
+  "shifts": 1,
+  "overlap": 0.25,
+  "segment_length": 8,
+  "use_int24": true,
+  "two_pass": true,
+  "save_stems": true,
+  "generate_spectrograms": true,
+  "generate_chromagrams": true,
+  "analyze_chords": true,
+  "analyze_pitch": true,
+  "show_console": false
+}
