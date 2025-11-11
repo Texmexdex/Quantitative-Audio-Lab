@@ -1,0 +1,54 @@
+{
+  "quality_preset": "balanced",
+  "vocal_model": "mdx_extra",
+  "instrument_model": "htdemucs_ft",
+  "use_6stems": false,
+  "shifts": 1,
+  "overlap": 0.25,
+  "segment_length": 8,
+  "use_int24": true,
+  "two_pass": true,
+  "save_stems": true,
+  "generate_spectrograms": true,
+  "generate_chromagrams": true,
+  "analyze_chords": true,
+  "analyze_pitch": true,
+  "quality_presets": {
+    "fast": {
+      "shifts": 0,
+      "overlap": 0.25,
+      "segment": 8,
+      "description": "Quick processing, good quality"
+    },
+    "balanced": {
+      "shifts": 1,
+      "overlap": 0.25,
+      "segment": 8,
+      "description": "Recommended for most uses"
+    },
+    "high_quality": {
+      "shifts": 5,
+      "overlap": 0.5,
+      "segment": 7,
+      "description": "Better results, slower processing"
+    },
+    "maximum": {
+      "shifts": 10,
+      "overlap": 0.75,
+      "segment": 7,
+      "description": "Best quality, very slow"
+    }
+  },
+  "models_info": {
+    "vocal_models": {
+      "mdx_extra": "Highest quality vocal separation (recommended)",
+      "mdx_extra_q": "Quantized high quality (faster)",
+      "mdx_q": "Fast quantized model"
+    },
+    "instrument_models": {
+      "htdemucs_ft": "Fine-tuned 4-stem model (recommended)",
+      "htdemucs": "Standard 4-stem model",
+      "htdemucs_6s": "6-stem model (vocals, drums, bass, other, guitar, piano)"
+    }
+  }
+}
