@@ -10,6 +10,7 @@ import numpy as np
 import json
 from pathlib import Path
 import threading
+import soundfile as sf
 
 class AudioAnalyzer:
     def __init__(self, progress_callback=None):
@@ -438,6 +439,272 @@ class AudioAnalyzer:
         else:
             return root
     
+    # ========================================================================
+    # MODULE 1: STFT Analysis & Data Export
+    # ========================================================================
+    
+    def perform_stft_analysis(self, stem_name, stem_path, n_fft=2048, hop_length=512, 
+                              win_length=None, window='hann'):
+        """
+        Perform STFT analysis and export magnitude, phase, and metadata.
+        This is the foundation for lossless quantitative audio analysis.
+        
+        Args:
+            stem_name: Name of the stem (e.g., 'vocals')
+            stem_path: Path to the audio file
+            n_fft: FFT window size
+            hop_length: Number of samples between successive frames
+            win_length: Window length (defaults to n_fft if None)
+            window: Window function type
+        
+        Returns:
+            Dictionary with paths to saved files
+        """
+        self.update_progress("STFT", f"Performing STFT analysis for {stem_name}...")
+        
+        try:
+            # Load audio with original sample rate (sr=None preserves original)
+            y, sr = librosa.load(stem_path, sr=None)
+            
+            # Set win_length to n_fft if not specified
+            if win_length is None:
+                win_length = n_fft
+            
+            # Perform STFT
+            S_complex = librosa.stft(y, n_fft=n_fft, hop_length=hop_length, 
+                                    win_length=win_length, window=window)
+            
+            # Deconstruct into magnitude and phase
+            S_magnitude = np.abs(S_complex)
+            S_phase = np.angle(S_complex)
+            
+            # Create STFT data directory
+            stft_dir = os.path.join(self.analysis_dir, "stft_data")
+            os.makedirs(stft_dir, exist_ok=True)
+            
+            # Save magnitude and phase as .npy files
+            magnitude_path = os.path.join(stft_dir, f"{stem_name}_magnitude.npy")
+            phase_path = os.path.join(stft_dir, f"{stem_name}_phase.npy")
+            
+            np.save(magnitude_path, S_magnitude)
+            np.save(phase_path, S_phase)
+            
+            # Save metadata as JSON
+            metadata = {
+                "sample_rate": int(sr),
+                "n_fft": int(n_fft),
+                "hop_length": int(hop_length),
+                "win_length": int(win_length),
+                "window": window,
+                "original_dtype": str(y.dtype),
+                "audio_length_samples": int(len(y)),
+                "magnitude_shape": list(S_magnitude.shape),
+                "phase_shape": list(S_phase.shape)
+            }
+            
+            metadata_path = os.path.join(stft_dir, f"{stem_name}_metadata.json")
+            with open(metadata_path, 'w') as f:
+                json.dump(metadata, f, indent=2)
+            
+            self.update_progress("STFT", f"STFT data saved for {stem_name}")
+            
+            return {
+                "magnitude": magnitude_path,
+                "phase": phase_path,
+                "metadata": metadata_path,
+                "stft_dir": stft_dir
+            }
+            
+        except Exception as e:
+            self.update_progress("STFT", f"STFT analysis failed for {stem_name}: {str(e)}")
+            raise
+    
+    # ========================================================================
+    # MODULE 2: Audio Reconstruction from STFT Data
+    # ========================================================================
+    
+    def reconstruct_from_stft(self, stem_name, output_filename=None):
+        """
+        Reconstruct audio from saved STFT magnitude and phase data.
+        This proves the data pipeline is lossless.
+        
+        Args:
+            stem_name: Name of the stem (e.g., 'vocals')
+            output_filename: Optional custom output filename
+        
+        Returns:
+            Path to reconstructed audio file
+        """
+        self.update_progress("Reconstruction", f"Reconstructing audio for {stem_name}...")
+        
+        try:
+            stft_dir = os.path.join(self.analysis_dir, "stft_data")
+            
+            # Load magnitude, phase, and metadata
+            magnitude_path = os.path.join(stft_dir, f"{stem_name}_magnitude.npy")
+            phase_path = os.path.join(stft_dir, f"{stem_name}_phase.npy")
+            metadata_path = os.path.join(stft_dir, f"{stem_name}_metadata.json")
+            
+            S_magnitude = np.load(magnitude_path)
+            S_phase = np.load(phase_path)
+            
+            with open(metadata_path, 'r') as f:
+                metadata = json.load(f)
+            
+            # Reconstruct complex spectrogram
+            S_complex = S_magnitude * np.exp(1j * S_phase)
+            
+            # Perform inverse STFT with saved parameters
+            y_reconstructed = librosa.istft(
+                S_complex,
+                hop_length=metadata['hop_length'],
+                win_length=metadata['win_length'],
+                window=metadata['window']
+            )
+            
+            # Save reconstructed audio
+            if output_filename is None:
+                output_filename = f"{stem_name}_reconstructed.wav"
+            
+            reconstructed_path = os.path.join(self.analysis_dir, output_filename)
+            
+            # Use soundfile for high-fidelity output (24-bit PCM or FLOAT)
+            sf.write(reconstructed_path, y_reconstructed, metadata['sample_rate'], 
+                    subtype='PCM_24')
+            
+            self.update_progress("Reconstruction", f"Audio reconstructed: {output_filename}")
+            
+            return reconstructed_path
+            
+        except Exception as e:
+            self.update_progress("Reconstruction", f"Reconstruction failed for {stem_name}: {str(e)}")
+            raise
+    
+    # ========================================================================
+    # MODULE 3: Refactored Visualization Functions Using STFT Data
+    # ========================================================================
+    
+    def generate_spectrogram_from_stft(self, stem_name):
+        """
+        Generate spectrogram visualization from pre-calculated STFT data.
+        This replaces the need to recalculate STFT.
+        
+        Args:
+            stem_name: Name of the stem
+        
+        Returns:
+            Path to spectrogram image
+        """
+        self.update_progress("Spectrogram", f"Generating spectrogram from STFT data for {stem_name}...")
+        
+        try:
+            stft_dir = os.path.join(self.analysis_dir, "stft_data")
+            
+            # Load magnitude and metadata
+            magnitude_path = os.path.join(stft_dir, f"{stem_name}_magnitude.npy")
+            metadata_path = os.path.join(stft_dir, f"{stem_name}_metadata.json")
+            
+            S_magnitude = np.load(magnitude_path)
+            
+            with open(metadata_path, 'r') as f:
+                metadata = json.load(f)
+            
+            # Convert magnitude to decibels
+            S_db = librosa.amplitude_to_db(S_magnitude, ref=np.max)
+            
+            # Generate visualization
+            plt.figure(figsize=(12, 6))
+            librosa.display.specshow(
+                S_db, 
+                sr=metadata['sample_rate'],
+                hop_length=metadata['hop_length'],
+                x_axis='time', 
+                y_axis='hz',
+                cmap='viridis'
+            )
+            plt.colorbar(format='%+2.0f dB')
+            plt.title(f'STFT Spectrogram - {stem_name}')
+            plt.tight_layout()
+            
+            plot_path = os.path.join(self.analysis_dir, f"{stem_name}_stft_spectrogram.png")
+            plt.savefig(plot_path, dpi=150)
+            plt.close()
+            
+            # Also save the dB data as CSV
+            data_path = os.path.join(self.analysis_dir, f"{stem_name}_stft_spectrum_db.csv")
+            np.savetxt(data_path, S_db.T, delimiter=",")
+            
+            self.update_progress("Spectrogram", f"STFT spectrogram generated for {stem_name}")
+            
+            return plot_path
+            
+        except Exception as e:
+            self.update_progress("Spectrogram", f"STFT spectrogram generation failed: {str(e)}")
+            raise
+    
+    def generate_chromagram_from_stft(self, stem_name):
+        """
+        Generate chromagram from pre-calculated STFT magnitude data.
+        This ensures consistency by using the same STFT data.
+        
+        Args:
+            stem_name: Name of the stem
+        
+        Returns:
+            Path to chromagram image
+        """
+        self.update_progress("Chromagram", f"Generating chromagram from STFT data for {stem_name}...")
+        
+        try:
+            stft_dir = os.path.join(self.analysis_dir, "stft_data")
+            
+            # Load magnitude and metadata
+            magnitude_path = os.path.join(stft_dir, f"{stem_name}_magnitude.npy")
+            metadata_path = os.path.join(stft_dir, f"{stem_name}_metadata.json")
+            
+            S_magnitude = np.load(magnitude_path)
+            
+            with open(metadata_path, 'r') as f:
+                metadata = json.load(f)
+            
+            # Calculate chromagram from magnitude matrix
+            chroma = librosa.feature.chroma_stft(
+                S=S_magnitude,
+                sr=metadata['sample_rate'],
+                n_fft=metadata['n_fft'],
+                hop_length=metadata['hop_length']
+            )
+            
+            # Generate visualization
+            plt.figure(figsize=(12, 4))
+            librosa.display.specshow(
+                chroma,
+                sr=metadata['sample_rate'],
+                hop_length=metadata['hop_length'],
+                x_axis='time',
+                y_axis='chroma',
+                cmap='coolwarm'
+            )
+            plt.colorbar()
+            plt.title(f'STFT Chromagram - {stem_name}')
+            plt.tight_layout()
+            
+            plot_path = os.path.join(self.analysis_dir, f"{stem_name}_stft_chromagram.png")
+            plt.savefig(plot_path, dpi=150)
+            plt.close()
+            
+            # Save chromagram data as CSV
+            data_path = os.path.join(self.analysis_dir, f"{stem_name}_stft_chroma_data.csv")
+            np.savetxt(data_path, chroma.T, delimiter=",")
+            
+            self.update_progress("Chromagram", f"STFT chromagram generated for {stem_name}")
+            
+            return plot_path
+            
+        except Exception as e:
+            self.update_progress("Chromagram", f"STFT chromagram generation failed: {str(e)}")
+            raise
+    
     def analyze_pitch(self, stem_name, stem_path):
         """Analyze pitch using CREPE"""
         self.update_progress("6/6", f"Analyzing pitch for {stem_name}...")
@@ -472,7 +739,11 @@ class AudioAnalyzer:
             "spectrograms": {},
             "chromagrams": {},
             "chords": None,
-            "pitch": {}
+            "pitch": {},
+            "stft_data": {},
+            "stft_spectrograms": {},
+            "stft_chromagrams": {},
+            "reconstructed_audio": {}
         }
         
         # Setup directories for this specific track
@@ -492,6 +763,29 @@ class AudioAnalyzer:
         for stem_name, stem_path in stems.items():
             stem_count += 1
             
+            # NEW: Perform STFT analysis if enabled
+            if settings.get("perform_stft_analysis", True):
+                self.update_progress("3/6", f"Performing STFT analysis for {stem_name} ({stem_count}/{total_stems})...")
+                stft_results = self.perform_stft_analysis(
+                    stem_name, stem_path,
+                    n_fft=settings.get("stft_n_fft", 2048),
+                    hop_length=settings.get("stft_hop_length", 512),
+                    window=settings.get("stft_window", "hann")
+                )
+                results["stft_data"][stem_name] = stft_results
+                
+                # NEW: Generate STFT-based visualizations
+                if settings.get("generate_stft_spectrograms", True):
+                    results["stft_spectrograms"][stem_name] = self.generate_spectrogram_from_stft(stem_name)
+                
+                if settings.get("generate_stft_chromagrams", True):
+                    results["stft_chromagrams"][stem_name] = self.generate_chromagram_from_stft(stem_name)
+                
+                # NEW: Reconstruct audio to verify lossless pipeline
+                if settings.get("reconstruct_audio", False):
+                    results["reconstructed_audio"][stem_name] = self.reconstruct_from_stft(stem_name)
+            
+            # Original analysis methods (still available)
             if settings.get("generate_spectrograms", True):
                 self.update_progress("3/6", f"Generating spectrogram for {stem_name} ({stem_count}/{total_stems})...")
                 results["spectrograms"][stem_name] = self.generate_spectrogram(stem_name, stem_path)

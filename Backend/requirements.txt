@@ -1,6 +1,7 @@
 # Core PyTorch + CUDA 12.1 for RTX 3090 Ti
 torch
 torchaudio
+torchvision
 
 # Stem Separation
 demucs
@@ -8,7 +9,7 @@ demucs
 # Audio Analysis & Spectrograms
 librosa
 matplotlib
-numpy
+numpy<2.0.0
 scipy
 
 # Chord and Pitch Analysis
@@ -23,3 +24,8 @@ pygame
 # Additional utilities
 soundfile
 audioread
+
+# AI Music Generation
+transformers
+accelerate
+diffusers
