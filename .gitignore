@@ -1,0 +1,6 @@
+# Runtime logs (contain local file paths)
+debug_log*.txt
+
+# Python caches
+__pycache__/
+*.pyc
