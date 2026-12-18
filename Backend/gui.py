@@ -102,8 +102,14 @@ class AudioAnalyzerGUI:
         try:
             with open(self.log_file, "a", encoding="utf-8") as f:
                 f.write(log_entry + "\n")
-        except:
-            pass
+        except OSError as e:
+            # Say once that the on-disk debug log is not being written
+            if not getattr(self, "_log_file_warned", False):
+                self._log_file_warned = True
+                warn = (f"WARNING: debug log file {self.log_file} cannot be written ({e}); "
+                        f"log entries are only kept in this window. Check the folder exists and is writable.")
+                self.log_buffer.append(warn)
+                print(warn, file=sys.stderr)
     
     def setup_ui(self):
         # Main container
@@ -624,8 +630,8 @@ class AudioAnalyzerGUI:
                 with open(self.log_file, "w") as f:
                     f.write("")
                 self.log("Log cleared")
-            except:
-                pass
+            except OSError as e:
+                messagebox.showerror("Clear Log", f"The log file {self.log_file} could not be cleared:\n{e}")
             self.refresh_log(text_widget)
     
     def save_log_copy(self):
